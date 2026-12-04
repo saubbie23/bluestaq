@@ -6,16 +6,11 @@ import com.example.demo.exception.NoteNotFoundException;
 import com.example.demo.model.Note;
 import com.example.demo.repository.NoteRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Business logic for user-scoped Note. Every lookup includes the user id, so a note
@@ -46,15 +41,6 @@ public class NoteService {
     }
 
     @Transactional(readOnly = true)
-    public Page<NoteResponse> list(String userId, String q, Pageable pageable) {
-        String likeQ = buildLikePattern(q);
-        // Always order newest first; ignore any sort on the incoming pageable.
-        Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
-                Sort.by(Sort.Order.desc("lastModifiedAt"), Sort.Order.desc("id")));
-        return noteRepository.search(userId, likeQ, sorted).map(this::toResponse);
-    }
-
-    @Transactional(readOnly = true)
     public List<NoteResponse> listAll(String userId) {
         return noteRepository.findByUserIdOrderByLastModifiedAtDesc(userId).stream()
                 .map(this::toResponse)
@@ -77,18 +63,6 @@ public class NoteService {
 
     private Note find(String userId, Long id) {
         return noteRepository.findByIdAndUserId(id, userId).orElseThrow(NoteNotFoundException::new);
-    }
-
-    /** Lower-cases the text, escapes LIKE wildcards with '\', and wraps it in %; null/blank means no filter. */
-    private static String buildLikePattern(String q) {
-        if (q == null || q.isEmpty()) {
-            return null;
-        }
-        String escaped = q.toLowerCase(Locale.ROOT)
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_");
-        return "%" + escaped + "%";
     }
 
     private NoteResponse toResponse(Note note) {
