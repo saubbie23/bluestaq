@@ -27,8 +27,8 @@ public class NoteService {
         Instant now = Instant.now();
         Note note = Note.builder()
                 .userId(userId)
-                .title(request.title())
-                .content(request.content())
+                .title(request.getTitle())
+                .content(request.getContent())
                 .createdAt(now)
                 .lastModifiedAt(now)
                 .build();
@@ -50,8 +50,8 @@ public class NoteService {
     @Transactional
     public NoteResponse update(String userId, Long id, NoteRequest request) {
         Note note = find(userId, id);
-        note.setTitle(request.title());
-        note.setContent(request.content());
+        note.setTitle(request.getTitle());
+        note.setContent(request.getContent());
         note.setLastModifiedAt(Instant.now());
         return toResponse(noteRepository.saveAndFlush(note));
     }
