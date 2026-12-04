@@ -1,13 +1,13 @@
 package com.example.demo.web;
 
-import com.example.demo.dto.ErrorResponse;
+import com.example.demo.dto.ApiResponse;
 import com.example.demo.exception.NoteNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
-import java.time.Instant;
+import lombok.extern.slf4j.Slf4j;
+import java.util.LinkedHashMap;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.Map;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,18 +20,17 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
- * Translates exceptions into {@link ErrorResponse} bodies with the matching
+ * Translates exceptions into {@link ApiResponse} bodies with the matching
  * HTTP status. Every branch logs the request path and resolved status.
  */
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     static final String INTERNAL_ERROR_MESSAGE = "An unexpected error occurred";
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleBodyValidation(
+    public ResponseEntity<ApiResponse> handleBodyValidation(
             MethodArgumentNotValidException ex, HttpServletRequest request) {
         List<String> fields = ex.getBindingResult().getFieldErrors().stream()
                 .map(fe -> fe.getField())
@@ -41,7 +40,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
-    public ResponseEntity<ErrorResponse> handleMethodValidation(
+    public ResponseEntity<ApiResponse> handleMethodValidation(
             HandlerMethodValidationException ex, HttpServletRequest request) {
         List<String> fields = ex.getParameterValidationResults().stream()
                 .map(r -> r.getMethodParameter().getParameterName())
@@ -52,7 +51,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ErrorResponse> handleConstraintViolation(
+    public ResponseEntity<ApiResponse> handleConstraintViolation(
             ConstraintViolationException ex, HttpServletRequest request) {
         List<String> fields = ex.getConstraintViolations().stream()
                 .map(v -> {
@@ -65,43 +64,43 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ErrorResponse> handleTypeMismatch(
+    public ResponseEntity<ApiResponse> handleTypeMismatch(
             MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
         return build(HttpStatus.BAD_REQUEST, "Invalid value for parameter '" + ex.getName() + "'",
                 null, request, ex);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleUnreadable(
+    public ResponseEntity<ApiResponse> handleUnreadable(
             HttpMessageNotReadableException ex, HttpServletRequest request) {
         return build(HttpStatus.BAD_REQUEST, "Malformed request body", null, request, ex);
     }
 
     @ExceptionHandler(NoteNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleNotFound(
+    public ResponseEntity<ApiResponse> handleNotFound(
             NoteNotFoundException ex, HttpServletRequest request) {
         return build(HttpStatus.NOT_FOUND, "Note not found", null, request, ex);
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
-    public ResponseEntity<ErrorResponse> handleConflict(
+    public ResponseEntity<ApiResponse> handleConflict(
             OptimisticLockingFailureException ex, HttpServletRequest request) {
         return build(HttpStatus.CONFLICT,
                 "The note was modified concurrently; please retry", null, request, ex);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ErrorResponse> handleMethodNotSupported(
+    public ResponseEntity<ApiResponse> handleMethodNotSupported(
             HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
         return build(HttpStatus.METHOD_NOT_ALLOWED, "HTTP method not supported", null, request, ex);
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
+    public ResponseEntity<ApiResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
         return build(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE, null, request, ex);
     }
 
-    private ResponseEntity<ErrorResponse> build(HttpStatus status, String message,
+    private ResponseEntity<ApiResponse> build(HttpStatus status, String message,
             List<String> invalidFields, HttpServletRequest request, Exception ex) {
         if (status.is5xxServerError()) {
             log.error("Request failed: path={} status={}", request.getRequestURI(), status.value(), ex);
@@ -109,11 +108,15 @@ public class GlobalExceptionHandler {
             log.warn("Request failed: path={} status={} reason={}",
                     request.getRequestURI(), status.value(), ex.getClass().getSimpleName());
         }
-        ErrorResponse body = ErrorResponse.builder()
-                .status(status.value())
-                .message(message)
-                .invalidFields(invalidFields)
-                .timestamp(Instant.now())
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("message", message);
+        if (invalidFields != null) {
+            error.put("invalidFields", invalidFields);
+        }
+        ApiResponse body = ApiResponse.builder()
+                .endPoint(request.getMethod() + " " + request.getRequestURI())
+                .code(String.valueOf(status.value()))
+                .errorContent(error)
                 .build();
         return ResponseEntity.status(status).body(body);
     }

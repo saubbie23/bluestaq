@@ -6,11 +6,11 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 import static org.junit.Assert.assertTrue;
 
-public class DemoApplicationTests {
+public class NoteApplicationTests {
 
 	@Test
 	public void contextLoads() {
-		try (ConfigurableApplicationContext context = SpringApplication.run(DemoApplication.class,
+		try (ConfigurableApplicationContext context = SpringApplication.run(NoteApplication.class,
 				"--server.port=0")) {
 			assertTrue(context.isRunning());
 		}
